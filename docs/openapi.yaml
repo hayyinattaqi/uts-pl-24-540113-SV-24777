@@ -1,0 +1,197 @@
+openapi: 3.0.3
+info:
+  title: Inventaris Stok Obat Klinik - Pemusnahan Batch
+  version: 1.0.0
+  description: >
+    Kontrak endpoint fitur pemusnahan batch kedaluwarsa. Semua request wajib
+    mengirim header `Accept: application/json`.
+servers:
+  - url: http://localhost:8000/api
+    description: Backend langsung (Postman)
+  - url: http://localhost:8080/api
+    description: Lewat Nginx frontend
+security:
+  - bearerAuth: []
+paths:
+  /batch-disposals:
+    post:
+      summary: Musnahkan seluruh sisa stok sebuah batch kedaluwarsa
+      description: >
+        Batch dianggap kedaluwarsa jika `expiry_date` < hari ini. Seluruh
+        `current_quantity` batch dicatat sebagai jumlah yang dimusnahkan, lalu
+        `current_quantity` menjadi 0. Satu batch hanya bisa dimusnahkan sekali.
+      operationId: disposeBatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisposalRequest'
+            example:
+              batch_id: 7
+              reason: Kedaluwarsa, dimusnahkan dengan insinerator klinik
+      responses:
+        '201':
+          description: Batch berhasil dimusnahkan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, message]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Disposal'
+                  message:
+                    type: string
+                    example: Batch berhasil dimusnahkan.
+        '401':
+          description: Token tidak ada atau tidak valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+              example:
+                message: Unauthenticated.
+        '404':
+          description: Batch dengan `batch_id` tersebut tidak ada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+              example:
+                message: Data tidak ditemukan.
+        '422':
+          description: >
+            Validasi gagal. Pada `batch_id`: tidak dikirim/bukan integer, batch
+            belum kedaluwarsa (termasuk kedaluwarsa hari ini), sudah dimusnahkan,
+            atau sisa stok 0. Pada `reason`: kosong atau lebih dari 255 karakter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+              examples:
+                belumKedaluwarsa:
+                  value:
+                    message: Batch belum kedaluwarsa sehingga tidak dapat dimusnahkan.
+                    errors:
+                      batch_id: [Batch belum kedaluwarsa sehingga tidak dapat dimusnahkan.]
+                sudahDimusnahkan:
+                  value:
+                    message: Batch sudah dimusnahkan.
+                    errors:
+                      batch_id: [Batch sudah dimusnahkan.]
+                stokKosong:
+                  value:
+                    message: Batch tidak memiliki sisa stok untuk dimusnahkan.
+                    errors:
+                      batch_id: [Batch tidak memiliki sisa stok untuk dimusnahkan.]
+                alasanKosong:
+                  value:
+                    message: Alasan pemusnahan wajib diisi.
+                    errors:
+                      reason: [Alasan pemusnahan wajib diisi.]
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token Sanctum dari `POST /login`
+  schemas:
+    DisposalRequest:
+      type: object
+      required: [batch_id, reason]
+      properties:
+        batch_id:
+          type: integer
+          example: 7
+        reason:
+          type: string
+          maxLength: 255
+          example: Kedaluwarsa, dimusnahkan dengan insinerator klinik
+    Disposal:
+      type: object
+      required: [id, batch_id, quantity, reason, disposed_at, user, batch]
+      properties:
+        id:
+          type: integer
+          example: 1
+        batch_id:
+          type: integer
+          example: 7
+        quantity:
+          type: integer
+          minimum: 1
+          example: 12
+        reason:
+          type: string
+          example: Kedaluwarsa, dimusnahkan dengan insinerator klinik
+        disposed_at:
+          type: string
+          format: date-time
+          example: '2026-11-29T10:15:00+07:00'
+        user:
+          type: object
+          properties:
+            id:
+              type: integer
+              example: 1
+            name:
+              type: string
+              example: Admin Klinik
+        batch:
+          $ref: '#/components/schemas/Batch'
+    Batch:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 7
+        medicine_id:
+          type: integer
+          example: 3
+        batch_number:
+          type: string
+          example: B-2025-01
+        expiry_date:
+          type: string
+          format: date
+          example: '2026-11-01'
+        initial_quantity:
+          type: integer
+          example: 50
+        current_quantity:
+          type: integer
+          example: 0
+        status:
+          type: string
+          enum: [ok, near_expiry, expired]
+          example: expired
+        medicine:
+          type: object
+          properties:
+            id:
+              type: integer
+            code:
+              type: string
+            name:
+              type: string
+            unit:
+              type: string
+    Message:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    ValidationError:
+      type: object
+      required: [message, errors]
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string

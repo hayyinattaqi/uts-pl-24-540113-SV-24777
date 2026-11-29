@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Batch;
+use App\Models\BatchDisposal;
 use App\Models\Medicine;
 use App\Models\StockMovement;
 use App\Models\User;
@@ -67,6 +68,51 @@ class StockService
             $movement = $this->recordMovement($batch, $user, StockMovement::TYPE_OUT, $quantity, $notes);
 
             return $movement->load('batch.medicine', 'user');
+        });
+    }
+
+    /**
+     * Musnahkan seluruh sisa stok batch kedaluwarsa (maksimal sekali per batch).
+     *
+     * @throws ModelNotFoundException jika batch tidak ada (404)
+     * @throws ValidationException jika batch sudah dimusnahkan, belum kedaluwarsa, atau stoknya 0 (422)
+     */
+    public function dispose(int $batchId, string $reason, User $user): BatchDisposal
+    {
+        return DB::transaction(function () use ($batchId, $reason, $user): BatchDisposal {
+            // Kunci batch agar dua permintaan pemusnahan untuk batch yang sama berjalan berurutan.
+            $batch = Batch::query()->lockForUpdate()->findOrFail($batchId);
+
+            if ($batch->disposal()->exists()) {
+                throw ValidationException::withMessages([
+                    'batch_id' => 'Batch sudah dimusnahkan.',
+                ]);
+            }
+
+            // Kedaluwarsa berarti expiry_date < hari ini; batch yang kedaluwarsa hari ini masih layak.
+            if (! $batch->isExpired()) {
+                throw ValidationException::withMessages([
+                    'batch_id' => 'Batch belum kedaluwarsa sehingga tidak dapat dimusnahkan.',
+                ]);
+            }
+
+            if ($batch->current_quantity === 0) {
+                throw ValidationException::withMessages([
+                    'batch_id' => 'Batch tidak memiliki sisa stok untuk dimusnahkan.',
+                ]);
+            }
+
+            $disposal = BatchDisposal::create([
+                'batch_id' => $batch->id,
+                'user_id' => $user->id,
+                'quantity' => $batch->current_quantity,
+                'reason' => $reason,
+                'disposed_at' => now(),
+            ]);
+
+            $batch->update(['current_quantity' => 0]);
+
+            return $disposal->load('batch.medicine', 'user');
         });
     }
 
