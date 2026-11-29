@@ -52,6 +52,8 @@ Aplikasi web untuk petugas klinik: catat stok obat, pantau kedaluwarsa dan stok 
 
 **Wajib:** login/logout (satu user admin dari seeder), CRUD obat, obat masuk (membuat batch), obat keluar (mengurangi stok batch), riwayat transaksi, dashboard (batch hampir kedaluwarsa, batch kedaluwarsa, obat stok menipis).
 
+**Tugas P11b (lanjutan):** pemusnahan batch kedaluwarsa. Spesifikasi lengkap di `docs/PRD.md`, `docs/erd.md`, `docs/openapi.yaml`; urutan kerja dan commit di `docs/plan.md` (harus diikuti persis, satu langkah satu commit, tes AC1 di-commit sebelum kodenya dan tidak boleh diubah). Jika berkas `docs/` bertentangan dengan bagian lain berkas ini untuk fitur pemusnahan, ikuti `docs/`.
+
 **Dilarang ditambahkan:** role, kategori, supplier, pagination, ekspor, stock opname, notifikasi, registrasi, soft delete, library UI, Pinia, TypeScript, Redis, Octane.
 
 ### 3.1 Basis data
@@ -79,6 +81,7 @@ Aplikasi web untuk petugas klinik: catat stok obat, pantau kedaluwarsa dan stok 
 - B11: stok menipis = obat dengan `min_stock` > 0 dan `total_stock` <= `min_stock`.
 - B12: dashboard hanya memuat batch dengan `current_quantity` > 0.
 - `stock-out` dengan `batch_id` yang tidak ada: **404** (bukan 422).
+- B13 (P11b): hanya batch kedaluwarsa (`expiry_date` < hari ini) dengan `current_quantity` > 0 yang bisa dimusnahkan, selalu seluruh sisanya, maksimal sekali per batch (`UNIQUE(batch_id)` di `batch_disposals`), alasan wajib. Detail di `docs/PRD.md`.
 
 ### 3.3 API
 
@@ -100,6 +103,7 @@ Hapus mengembalikan **200 + JSON message** (bukan 204).
 | POST | /stock-out | ya | batch_id, quantity, notes? | 201 movement (memuat batch) | 401, 404, 422 |
 | GET | /stock-movements | ya | `?type=in\|out` | 200, terbaru dulu, maks 100 | 401, 422 (type tidak valid) |
 | GET | /dashboard | ya | - | 200 `{near_expiry[], expired[], low_stock[]}` | 401 |
+| POST | /batch-disposals | ya | batch_id, reason | 201 disposal (memuat batch) | 401, 404, 422 (kontrak: `docs/openapi.yaml`) |
 
 Validasi `medicines`: `code` wajib, maks 30, unik (saat ubah abaikan record sendiri); `name` wajib, maks 150; `unit` wajib, maks 20; `min_stock` opsional, integer >= 0.
 Validasi `stock-in`: `medicine_id` wajib dan ada; `batch_number` wajib, maks 50, unik per obat; `expiry_date` wajib, tanggal, setelah hari ini; `quantity` integer >= 1; `notes` opsional, maks 255.
@@ -114,7 +118,7 @@ Token disimpan di `localStorage`. Satu instance Axios di `src/api/http.js` denga
 
 ## 4. Struktur repository
 
-Di akar hanya boleh ada folder `backend/`, `frontend/`, `.github/` dan berkas `CLAUDE.md`, `README.md`, `.gitignore`, `docker-compose.yml`, `.env.example`. **Jangan membuat folder lain di akar.**
+Di akar hanya boleh ada folder `backend/`, `frontend/`, `.github/`, `docs/` (dokumen tugas P11b) dan berkas `CLAUDE.md`, `README.md`, `.gitignore`, `docker-compose.yml`, `.env.example`, serta berkas monitoring yang sudah ada dari tugas sebelumnya (`grafana/`, `prometheus.yml`, `alerts.yml`, `dashboard.json`, `compose.yaml`). **Jangan membuat folder lain di akar.**
 
 ```
 .github/workflows/ci.yml
@@ -124,6 +128,7 @@ backend/   app/{Http/{Controllers,Requests,Resources},Models,Services/StockServi
            postman/klinik-inventaris.postman_collection.json
 frontend/  src/{api/http.js,router/index.js,views,components}
            nginx.conf  Dockerfile  .dockerignore  .env.example
+docs/      PRD.md  erd.md  openapi.yaml  plan.md
 docker-compose.yml  .env.example  .gitignore  README.md  CLAUDE.md
 ```
 
