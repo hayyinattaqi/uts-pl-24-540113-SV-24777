@@ -1447,7 +1447,7 @@
 							"script": {
 								"type": "text/javascript",
 								"exec": [
-									"const hasBatch = Boolean(pm.collectionVariables.get('expired_batch_id'));",
+									"const hasBatch = Boolean(pm.variables.get('expired_batch_id'));",
 									"(hasBatch ? pm.test : pm.test.skip)('Status 201', () => pm.response.to.have.status(201));",
 									"(hasBatch ? pm.test : pm.test.skip)('Seluruh sisa stok dimusnahkan', () => { const body = pm.response.json(); pm.expect(body.data.quantity).to.be.above(0); pm.expect(body.data.batch.current_quantity).to.eql(0); });"
 								]
