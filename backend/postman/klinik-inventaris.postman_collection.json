@@ -1246,6 +1246,250 @@
 			]
 		},
 		{
+			"name": "04 Batch Disposal",
+			"description": "Pemusnahan batch kedaluwarsa (P11b). Kontrak: docs/openapi.yaml. Request 05 butuh variabel expired_batch_id berisi id batch yang sudah kedaluwarsa (batch kedaluwarsa tidak bisa dibuat lewat API karena stok masuk menolak tanggal lampau); jika kosong, tesnya di-skip.",
+			"item": [
+				{
+					"name": "01 Musnahkan batch belum kedaluwarsa",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test('Status 422', () => pm.response.to.have.status(422));",
+									"pm.test('Error pada batch_id', () => pm.expect(pm.response.json().errors.batch_id[0]).to.eql('Batch belum kedaluwarsa sehingga tidak dapat dimusnahkan.'));"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/batch-disposals",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"batch-disposals"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"batch_id\": {{batch_id}},\n  \"reason\": \"Uji batch belum kedaluwarsa\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "02 Musnahkan tanpa alasan",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test('Status 422', () => pm.response.to.have.status(422));",
+									"pm.test('Error pada reason', () => pm.expect(pm.response.json().errors).to.have.property('reason'));"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/batch-disposals",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"batch-disposals"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"batch_id\": {{batch_id}}\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "03 Musnahkan batch tidak ada",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test('Status 404', () => pm.response.to.have.status(404));",
+									"pm.test('Pesan Data tidak ditemukan.', () => pm.expect(pm.response.json().message).to.eql('Data tidak ditemukan.'));"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/batch-disposals",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"batch-disposals"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"batch_id\": 999999,\n  \"reason\": \"Uji batch tidak ada\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "04 Musnahkan tanpa token",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test('Status 401', () => pm.response.to.have.status(401));"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/batch-disposals",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"batch-disposals"
+							]
+						},
+						"auth": {
+							"type": "noauth"
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "05 Musnahkan batch kedaluwarsa",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const hasBatch = Boolean(pm.variables.get('expired_batch_id'));",
+									"(hasBatch ? pm.test : pm.test.skip)('Status 201', () => pm.response.to.have.status(201));",
+									"(hasBatch ? pm.test : pm.test.skip)('Seluruh sisa stok dimusnahkan', () => { const body = pm.response.json(); pm.expect(body.data.quantity).to.be.above(0); pm.expect(body.data.batch.current_quantity).to.eql(0); });"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/batch-disposals",
+							"host": [
+								"{{base_url}}"
+							],
+							"path": [
+								"batch-disposals"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"batch_id\": \"{{expired_batch_id}}\",\n  \"reason\": \"Kedaluwarsa, dimusnahkan dengan insinerator\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
 			"name": "99 Auth - Logout",
 			"item": [
 				{
@@ -1440,6 +1684,10 @@
 		},
 		{
 			"key": "batch_id",
+			"value": ""
+		},
+		{
+			"key": "expired_batch_id",
 			"value": ""
 		}
 	]

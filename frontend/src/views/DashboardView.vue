@@ -54,7 +54,7 @@
           <h2 id="expired-title">Batch kedaluwarsa</h2>
           <span class="card-count" :class="{ 'has-items': dashboard.expired.length }"><strong>{{ isLoading ? '…' : dashboard.expired.length }}</strong> batch</span>
         </div>
-        <p class="card-meta">Sudah lewat tanggal dan tidak bisa dikeluarkan.</p>
+        <p class="card-meta">Sudah lewat tanggal dan tidak bisa dikeluarkan. Musnahkan seluruh sisanya setelah obat dimusnahkan secara fisik.</p>
         <div class="table-scroll">
           <table class="data-table stack-table">
             <thead>
@@ -63,19 +63,59 @@
                 <th scope="col">Batch</th>
                 <th scope="col">Kedaluwarsa</th>
                 <th scope="col" class="number-cell">Sisa stok</th>
+                <th scope="col" class="number-cell"><span class="visually-hidden">Aksi</span></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="batch in dashboard.expired" :key="batch.id">
-                <td class="cell-strong stack-title">{{ batch.medicine.name }}</td>
-                <td class="code-tag" data-label="Batch">{{ batch.batch_number }}</td>
-                <td data-label="Kedaluwarsa"><span class="status status-danger">{{ formatDate(batch.expiry_date) }}</span></td>
-                <td class="number-cell" data-label="Sisa stok">
-                  <span class="qty-out">{{ batch.current_quantity }}</span><span class="unit">{{ batch.medicine.unit }}</span>
-                </td>
-              </tr>
+              <template v-for="batch in dashboard.expired" :key="batch.id">
+                <tr>
+                  <td class="cell-strong stack-title">{{ batch.medicine.name }}</td>
+                  <td class="code-tag" data-label="Batch">{{ batch.batch_number }}</td>
+                  <td data-label="Kedaluwarsa"><span class="status status-danger">{{ formatDate(batch.expiry_date) }}</span></td>
+                  <td class="number-cell" data-label="Sisa stok">
+                    <span class="qty-out">{{ batch.current_quantity }}</span><span class="unit">{{ batch.medicine.unit }}</span>
+                  </td>
+                  <td class="number-cell stack-actions">
+                    <button
+                      v-if="disposal.batchId !== batch.id"
+                      class="row-button row-button-danger"
+                      type="button"
+                      :aria-label="`Musnahkan batch ${batch.batch_number}`"
+                      @click="openDisposal(batch)"
+                    >
+                      <AppIcon name="trash" />
+                      Musnahkan
+                    </button>
+                  </td>
+                </tr>
+                <tr v-if="disposal.batchId === batch.id" class="disposal-row">
+                  <td colspan="5">
+                    <form class="disposal-form" novalidate @submit.prevent="submitDisposal(batch)">
+                      <label class="field-label" :for="`reason-${batch.id}`">
+                        Alasan pemusnahan {{ batch.current_quantity }} {{ batch.medicine.unit }} batch {{ batch.batch_number }}
+                      </label>
+                      <input
+                        :id="`reason-${batch.id}`"
+                        v-model="disposal.reason"
+                        class="input"
+                        type="text"
+                        placeholder="Contoh: kedaluwarsa, dimusnahkan dengan insinerator"
+                        :aria-invalid="Boolean(disposal.error)"
+                        :aria-describedby="disposal.error ? `reason-error-${batch.id}` : undefined"
+                      />
+                      <p v-if="disposal.error" :id="`reason-error-${batch.id}`" class="field-error" role="alert">{{ disposal.error }}</p>
+                      <div class="form-actions">
+                        <button class="button button-secondary" type="button" :disabled="disposal.isSubmitting" @click="closeDisposal">Batal</button>
+                        <button class="button" type="submit" :disabled="disposal.isSubmitting">
+                          {{ disposal.isSubmitting ? 'Memusnahkan...' : 'Musnahkan seluruh sisa' }}
+                        </button>
+                      </div>
+                    </form>
+                  </td>
+                </tr>
+              </template>
               <tr v-if="!isLoading && dashboard.expired.length === 0">
-                <td colspan="4" class="empty-row">Tidak ada batch kedaluwarsa yang masih bersisa stok.</td>
+                <td colspan="5" class="empty-row">Tidak ada batch kedaluwarsa yang masih bersisa stok.</td>
               </tr>
             </tbody>
           </table>
@@ -126,6 +166,13 @@
         </div>
       </section>
     </div>
+
+    <Transition name="toast">
+      <div v-if="successMessage" class="toast" role="status">
+        <AppIcon name="check" />
+        {{ successMessage }}
+      </div>
+    </Transition>
   </main>
 </template>
 
@@ -154,6 +201,45 @@ async function loadDashboard() {
   }
 }
 
+const disposal = reactive({ batchId: null, reason: '', error: '', isSubmitting: false })
+const successMessage = ref('')
+let successTimeout
+
+function openDisposal(batch) {
+  Object.assign(disposal, { batchId: batch.id, reason: '', error: '', isSubmitting: false })
+}
+
+function closeDisposal() {
+  Object.assign(disposal, { batchId: null, reason: '', error: '', isSubmitting: false })
+}
+
+async function submitDisposal(batch) {
+  disposal.isSubmitting = true
+  disposal.error = ''
+
+  try {
+    // Jumlah tidak dikirim: backend selalu memusnahkan seluruh sisa stok batch.
+    await http.post('/batch-disposals', { batch_id: batch.id, reason: disposal.reason })
+    dashboard.expired = dashboard.expired.filter((item) => item.id !== batch.id)
+    closeDisposal()
+    showSuccess(`Batch ${batch.batch_number} berhasil dimusnahkan.`)
+  } catch (error) {
+    const errors = error.response?.data?.errors
+    disposal.error = errors
+      ? Object.values(errors)[0][0]
+      : error.response?.data?.message ?? 'Pemusnahan gagal. Periksa koneksi, lalu coba lagi.'
+    disposal.isSubmitting = false
+  }
+}
+
+function showSuccess(message) {
+  successMessage.value = message
+  window.clearTimeout(successTimeout)
+  successTimeout = window.setTimeout(() => {
+    successMessage.value = ''
+  }, 3000)
+}
+
 onMounted(loadDashboard)
 </script>
 
@@ -172,6 +258,15 @@ onMounted(loadDashboard)
 .code-below {
   display: block;
   font-size: 0.8rem;
+}
+
+.disposal-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.disposal-form .form-actions {
+  justify-content: flex-end;
 }
 
 .qty-low {

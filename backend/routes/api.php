@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BatchDisposalController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\StockController;
@@ -16,4 +17,5 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/stock-out', [StockController::class, 'stockOut']);
     Route::get('/stock-movements', [StockController::class, 'movements']);
     Route::get('/dashboard', DashboardController::class);
+    Route::post('/batch-disposals', [BatchDisposalController::class, 'store']);
 });
