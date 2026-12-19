@@ -1,0 +1,49 @@
+name: Trivy
+
+on:
+  push:
+  schedule:
+    # Mingguan: Senin 01:00 UTC (08:00 WIB). CVE baru muncul walau kode tidak berubah.
+    - cron: '0 1 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Trivy dijalankan dari image resminya, dikunci versi + digest, bukan lewat action
+  # pihak ketiga. Perintah yang sama persis dipakai di laptop (lihat README).
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  TRIVY_FLAGS: --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress --timeout 15m
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scan repository (dependencies, Dockerfile misconfig, secrets)
+        run: |
+          docker run --rm -v trivy-cache:/root/.cache -v "$PWD:/src:ro" "$TRIVY_IMAGE" \
+            fs $TRIVY_FLAGS --scanners vuln,misconfig,secret \
+            --skip-dirs /src/backend/vendor --skip-dirs /src/frontend/node_modules --skip-dirs /src/frontend/dist \
+            --skip-files /src/.env --skip-files /src/backend/.env --skip-files /src/frontend/.env \
+            /src
+
+      - name: Build images
+        if: ${{ !cancelled() }}
+        run: |
+          docker build -t clinic-backend:scan ./backend
+          docker build --build-arg VITE_API_BASE_URL=/api -t clinic-frontend:scan ./frontend
+
+      - name: Scan backend image
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm -v trivy-cache:/root/.cache -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
+            image $TRIVY_FLAGS --scanners vuln,secret clinic-backend:scan
+
+      - name: Scan frontend image
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm -v trivy-cache:/root/.cache -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" \
+            image $TRIVY_FLAGS --scanners vuln,secret clinic-frontend:scan

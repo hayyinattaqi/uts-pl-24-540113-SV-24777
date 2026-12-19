@@ -1,11 +1,44 @@
+# Riwayat git dan metadata editor
 .git
+.gitignore
+.gitattributes
+.editorconfig
+.vscode
+.idea
+
+# Rahasia: .env lokal tidak boleh masuk image (juga membuat php artisan / FrankenPHP
+# mengabaikan environment dari Compose). Hanya .env.example yang boleh dibaca.
 .env
 .env.*
+!.env.example
+*.pem
+*.key
+storage/*.key
+
+# Dependensi dipasang ulang di dalam image
 vendor
 node_modules
+
+# Berkas pengujian dan alat pengembangan
 tests
+phpunit.xml
+.phpunit.result.cache
+.phpunit.cache
 postman
+database/*.sqlite
+database/*.sqlite-journal
+
+# Dokumentasi dan Docker itu sendiri
+*.md
+Dockerfile
+.dockerignore
+
+# Isi runtime lokal (folder tetap dibuat ulang di Dockerfile)
 storage/logs/*
 storage/framework/cache/*
 storage/framework/sessions/*
 storage/framework/views/*
+# Cache config lokal bisa memuat nilai .env (APP_KEY, sandi DB) dalam bentuk PHP.
+bootstrap/cache/*.php
+public/storage
+public/hot

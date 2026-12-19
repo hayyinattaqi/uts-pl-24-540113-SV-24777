@@ -118,7 +118,7 @@ Token disimpan di `localStorage`. Satu instance Axios di `src/api/http.js` denga
 
 ## 4. Struktur repository
 
-Di akar hanya boleh ada folder `backend/`, `frontend/`, `.github/`, `docs/` (dokumen tugas P11b) dan berkas `CLAUDE.md`, `README.md`, `.gitignore`, `docker-compose.yml`, `.env.example`, serta berkas monitoring yang sudah ada dari tugas sebelumnya (`grafana/`, `prometheus.yml`, `alerts.yml`, `dashboard.json`, `compose.yaml`). **Jangan membuat folder lain di akar.**
+Di akar hanya boleh ada folder `backend/`, `frontend/`, `.github/`, `docs/` (dokumen tugas P11b) dan berkas `CLAUDE.md`, `README.md`, `.gitignore`, `docker-compose.yml`, `.env.example`, serta berkas monitoring yang sudah ada dari tugas sebelumnya (`grafana/`, `prometheus.yml`, `alerts.yml`, `dashboard.json`). `compose.yaml` dihapus di P12 karena duplikat `docker-compose.yml` dan diprioritaskan Compose. **Jangan membuat folder lain di akar.**
 
 ```
 .github/workflows/ci.yml
@@ -176,6 +176,13 @@ Backend: controller tipis; validasi di FormRequest; bentuk JSON lewat API Resour
 - `entrypoint.sh` tetap menjalankan migrasi dan seeder, lalu `exec frankenphp run --config /etc/caddy/Caddyfile` (path sesuai tempat Caddyfile disalin). Tetap di port 8000 sehingga `nginx.conf` dan Compose tidak berubah.
 - Bukti: `docker compose logs backend` memuat baris startup FrankenPHP/Caddy dan log akses untuk `/api/...`; `curl -i http://localhost:8000/up` menampilkan `Server: Caddy`; `docker compose exec backend frankenphp version`.
 - Jika bonus gagal diverifikasi, jangan di-merge; backend tetap memakai `php artisan serve`.
+
+### 5.6 Pengerasan keamanan (tugas P12, menggantikan aturan 5.2 sampai 5.5 yang bertentangan)
+- Semua base image dikunci tag versi lengkap **dan** digest (`tag@sha256:...`), varian Alpine/slim: backend `dunglas/frankenphp:1.14.2-php8.3-alpine` (multi-stage, Composer hanya di tahap `vendor`), frontend `node:22.24.0-alpine3.25` lalu `nginxinc/nginx-unprivileged:1.31.7-alpine3.24-slim`; keduanya menjalankan `apk upgrade --no-cache`.
+- Container berjalan non-root: backend `USER app` (UID 10001), frontend `USER nginx` (UID 101). Kode milik root (read-only); hanya `storage/` dan `bootstrap/cache` yang di-`COPY --chown=app:app`. **Jangan menghapus `USER`** untuk mengatasi error izin tulis; perbaiki kepemilikan folder.
+- Nginx `listen 8080`, Compose `8080:8080`. Backend **tidak** membuka port ke host; Postman memakai `http://localhost:8080/api`. Prometheus dan Grafana diikat ke `127.0.0.1`; cAdvisor dan node-exporter tanpa `ports:`. Backend dan frontend memakai `cap_drop: [ALL]` dan `no-new-privileges`.
+- `.env` akar juga memuat `GRAFANA_ADMIN_PASSWORD` (wajib).
+- Workflow kedua `.github/workflows/trivy.yml` (push + mingguan, CRITICAL/HIGH, `--ignore-unfixed`) memakai image `aquasec/trivy` yang dikunci digest; aturan "satu berkas" di 5.4 hanya berlaku untuk CI/CD.
 
 ## 6. Alur Git (wajib)
 
