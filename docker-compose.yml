@@ -1,3 +1,8 @@
+# Aturan port: hanya frontend (pintu masuk aplikasi) yang dibuka ke jaringan.
+# Antar-service berbicara lewat nama service di jaringan internal Compose, jadi
+# db, backend, cadvisor, dan node-exporter tidak butuh ports: sama sekali.
+# UI monitoring hanya diikat ke 127.0.0.1 (laptop sendiri, tidak terlihat dari LAN).
+
 services:
   db:
     image: mysql:8.4
@@ -38,10 +43,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    ports:
-      - "8000:8000"
+    # Tidak ada ports: API dicapai lewat Nginx (http://localhost:8080/api),
+    # Prometheus mengambil /metrics lewat backend:8000 di jaringan internal.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8000/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -57,11 +66,16 @@ services:
       context: ./frontend
       args:
         VITE_API_BASE_URL: /api
+    # Satu-satunya port aplikasi yang dibuka: browser dan Postman masuk dari sini.
     ports:
-      - "8080:80"
+      - "8080:8080"
     depends_on:
       backend:
         condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging:
       driver: "json-file"
       options:
@@ -72,18 +86,20 @@ services:
     image: prom/prometheus:v3.2.1
     container_name: prometheus
     restart: unless-stopped
+    # UI Prometheus untuk debugging query; hanya dari laptop sendiri.
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
+    # --web.enable-lifecycle dihapus: tanpa autentikasi, flag itu membuat siapa pun
+    # yang bisa mencapai port 9090 dapat mematikan Prometheus lewat POST /-/quit.
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
       - '--web.console.libraries=/usr/share/prometheus/console_libraries'
       - '--web.console.templates=/usr/share/prometheus/consoles'
-      - '--web.enable-lifecycle'
     logging:
       driver: "json-file"
       options:
@@ -94,8 +110,13 @@ services:
     image: grafana/grafana:11.5.2
     container_name: grafana
     restart: unless-stopped
+    # UI dashboard; hanya dari laptop sendiri.
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
+    environment:
+      # Sandi admin wajib dari .env; tanpa ini Grafana memakai admin/admin.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Isi GRAFANA_ADMIN_PASSWORD di .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
@@ -113,9 +134,9 @@ services:
     image: gcr.io/cadvisor/cadvisor:v0.49.1
     container_name: cadvisor
     restart: unless-stopped
+    # privileged tetap: cAdvisor membaca cgroup/statistik semua container dari host.
+    # Tidak ada ports: Prometheus mengambil data lewat cadvisor:8080 di jaringan internal.
     privileged: true
-    ports:
-      - "8081:8080"
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
@@ -131,8 +152,7 @@ services:
     image: prom/node-exporter:v1.9.1
     container_name: node-exporter
     restart: unless-stopped
-    ports:
-      - "9100:9100"
+    # Tidak ada ports: Prometheus mengambil data lewat node-exporter:9100.
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro

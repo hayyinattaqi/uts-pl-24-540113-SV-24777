@@ -1,7 +1,28 @@
-node_modules
-dist
+# Riwayat git dan metadata editor
 .git
+.gitignore
+.vscode
+.idea
+
+# Rahasia lokal
 .env
 .env.*
+!.env.example
+*.pem
+*.key
+
+# Dependensi dan hasil build dibuat ulang di dalam image
+node_modules
+dist
+
+# Berkas pengujian
+tests
+**/*.spec.js
+**/*.test.js
+coverage
+
+# Cache alat desain, dokumentasi, dan Docker itu sendiri
 .impeccable
 *.md
+Dockerfile
+.dockerignore
