@@ -60,7 +60,10 @@ Prasyarat: Docker Desktop.
    | Layanan | Alamat |
    |---|---|
    | Aplikasi Vue | http://localhost:8080 |
-   | API (langsung ke backend, untuk Postman) | http://localhost:8000/api |
+   | API (untuk Postman, lewat Nginx) | http://localhost:8080/api |
+   | Grafana / Prometheus (hanya dari laptop sendiri) | http://127.0.0.1:3000 / http://127.0.0.1:9090 |
+
+   Backend sengaja tidak membuka port ke host; semua permintaan API masuk lewat Nginx di port 8080.
 
 Frontend memanggil API lewat `/api` yang diteruskan Nginx ke `http://backend:8000`, dan backend terhubung ke MySQL lewat `DB_HOST=db`; semuanya memakai nama service di jaringan Compose. Data MySQL tersimpan di named volume `db_data`, sehingga tetap ada setelah `docker compose down` lalu `docker compose up -d`.
 

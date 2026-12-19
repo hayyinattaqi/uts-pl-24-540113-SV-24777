@@ -81,6 +81,7 @@ jobs:
             echo "APP_KEY=$APP_KEY"
             echo "ADMIN_EMAIL=admin@example.test"
             echo "ADMIN_PASSWORD=$(openssl rand -hex 12)"
+            echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)"
           } > .env
       - name: Smoke test compose stack
         run: |
